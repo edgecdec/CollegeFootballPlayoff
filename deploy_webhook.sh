@@ -16,6 +16,9 @@ FF_WAIT_STEP_S=15
 FF_WAIT_MAX_S=900
 MIN_CHUNKS=5
 
+# Everything runs inside main() so bash has parsed the whole script before `git reset` rewrites
+# this file underneath it.
+main() {
 exec >> "$LOG_FILE" 2>&1
 log() { echo "[$(date '+%F %T')] $1"; }
 fail() { log "DEPLOY FAILED: $1 (live build untouched)"; rm -rf "$APP_DIR/$BUILD_DIR"; exit 1; }
@@ -78,3 +81,5 @@ rm -rf .next.old
 mv "$BUILD_DIR" .next
 log "Build $(cat .next/BUILD_ID) swapped in; restarting $PM2_NAME"
 pm2 restart "$PM2_NAME"
+}
+main "$@"
