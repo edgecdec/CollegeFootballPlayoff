@@ -19,7 +19,11 @@ const KICKOFF_FORMAT: Intl.DateTimeFormatOptions = {
 };
 
 function placeholder(slot: Slot): string {
-  return "winnerOf" in slot ? `Winner of ${GAME_BY_ID[slot.winnerOf]?.label ?? "TBD"}` : "TBD";
+  if (!("winnerOf" in slot)) return "TBD";
+  const feeder = GAME_BY_ID[slot.winnerOf];
+  if (!feeder) return "TBD";
+  const seeds = feeder.slots.map((s) => ("seed" in s ? TEAM_BY_SEED[s.seed]?.name : null));
+  return seeds.every(Boolean) ? `Winner of ${seeds.join(" / ")}` : `Winner of ${feeder.label}`;
 }
 
 function stateFor(seed: Seed | null, pick: Seed | undefined, result: GameResult | undefined, eliminated: Set<Seed>): PickState {

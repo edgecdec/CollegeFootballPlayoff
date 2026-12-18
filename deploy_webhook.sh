@@ -68,7 +68,7 @@ fi
 
 rm -rf "$BUILD_DIR"
 NEXT_DIST_DIR="$BUILD_DIR" NEXT_TELEMETRY_DISABLED=1 run_contained build npx next build || fail "next build"
-git_ checkout -- tsconfig.json 2>/dev/null || true
+git_ checkout -- tsconfig.json next-env.d.ts 2>/dev/null || true
 [ -f "$BUILD_DIR/BUILD_ID" ] || fail "no BUILD_ID"
 CHUNKS=$(ls "$BUILD_DIR"/static/chunks/*.js 2>/dev/null | wc -l)
 [ "$CHUNKS" -ge "$MIN_CHUNKS" ] || fail "only $CHUNKS chunks"

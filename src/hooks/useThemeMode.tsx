@@ -6,6 +6,7 @@ type Mode = "dark" | "light";
 
 const STORAGE_KEY = "themeMode";
 const PRIMARY_NAVY = "#1a4d8f";
+const PRIMARY_NAVY_ON_DARK = "#6ea8f0";
 const SECONDARY_ORANGE = "#f57c00";
 
 const ThemeModeContext = createContext<{ mode: Mode; toggle: () => void; theme: Theme }>({
@@ -18,7 +19,7 @@ const makeTheme = (mode: Mode) =>
   createTheme({
     palette: {
       mode,
-      primary: { main: PRIMARY_NAVY },
+      primary: { main: mode === "dark" ? PRIMARY_NAVY_ON_DARK : PRIMARY_NAVY },
       secondary: { main: SECONDARY_ORANGE },
       ...(mode === "dark"
         ? { background: { default: "#121212", paper: "#1e1e1e" } }
