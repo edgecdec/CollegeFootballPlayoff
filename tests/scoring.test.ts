@@ -7,7 +7,7 @@ const CHALK: Picks = {
   "qf-peach": 1, "qf-rose": 4, "qf-fiesta": 2, "qf-cotton": 3,
   "sf-orange": 1, "sf-sugar": 2, final: 1,
 };
-const MAX_TOTAL = 4 * 1 + 4 * 2 + 2 * 4 + 8;
+const MAX_TOTAL = 4 * 2 + 4 * 3 + 2 * 5 + 8;
 
 function final(gameId: string, winnerSeed: number, scoreA = 0, scoreB = 0): GameResult {
   return { gameId, status: "final", winnerSeed, scoreA, scoreB, detail: "Final", source: "admin", updatedAt: "" };
@@ -22,10 +22,14 @@ describe("scorePicks", () => {
     expect(scorePicks(CHALK, {})).toEqual({ score: 0, maxPossible: MAX_TOTAL, correct: 0, roundScores: [0, 0, 0, 0], upsetBonus: 0 });
   });
 
-  it("weights rounds 1/2/4/8", () => {
+  it("weights rounds 2/3/5/8", () => {
     const r = results(final("r1-8v9", 8), final("qf-peach", 1), final("r1-5v12", 5), final("qf-rose", 4),
       final("sf-orange", 1));
-    expect(scorePicks(CHALK, r).roundScores).toEqual([2, 4, 4, 0]);
+    expect(scorePicks(CHALK, r).roundScores).toEqual([4, 6, 5, 0]);
+  });
+
+  it("adds round points and the upset bonus together", () => {
+    expect(scorePicks({ "r1-5v12": 12 }, results(final("r1-5v12", 12)))).toMatchObject({ score: 3, upsetBonus: 1 });
   });
 
   it("ignores in-progress games", () => {
@@ -41,18 +45,17 @@ describe("max possible", () => {
     const picks: Picks = { ...CHALK, "qf-peach": 8, "sf-orange": 8, final: 8, "r1-8v9": 8 };
     const s = scorePicks(picks, r);
     expect(s.score).toBe(0);
-    // 8 is out; the 1/2/4/8 picks of seed 8 are gone (no bonus was possible for them: 8 > 1 only at the Peach Bowl, but it's eliminated)
-    expect(s.maxPossible).toBe(MAX_TOTAL - 1 - 2 - 4 - 8);
+    expect(s.maxPossible).toBe(MAX_TOTAL - 2 - 3 - 5 - 8);
   });
 
   it("counts a missing pick as zero", () => {
-    expect(scorePicks({ "r1-8v9": 8 }, {}).maxPossible).toBe(1);
+    expect(scorePicks({ "r1-8v9": 8 }, {}).maxPossible).toBe(2);
   });
 
   it("knocks out a bye team once it loses its quarterfinal", () => {
     const r = results(final("r1-8v9", 9), final("qf-peach", 9));
     expect(eliminatedSeeds(r)).toEqual(new Set([8, 1]));
-    expect(scorePicks(CHALK, r).maxPossible).toBe(MAX_TOTAL - 1 - 2 - 4 - 8);
+    expect(scorePicks(CHALK, r).maxPossible).toBe(MAX_TOTAL - 2 - 3 - 5 - 8);
   });
 
   it("equals score when everything is decided", () => {
@@ -61,7 +64,7 @@ describe("max possible", () => {
       final("sf-orange", 4), final("sf-sugar", 2), final("final", 2, 21, 24));
     const s = scorePicks(CHALK, r);
     expect(s.maxPossible).toBe(s.score);
-    expect(s.score).toBe(4 + 8 + 4);
+    expect(s.score).toBe(4 * 2 + 4 * 3 + 5);
     expect(finalTotalPoints(r)).toBe(45);
   });
 });

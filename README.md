@@ -7,7 +7,7 @@ Live at https://cfp.edgecdec.com
 
 - 12-team bracket: seeds 1-4 have byes, 5-8 host 9-12 in the first round.
 - Picks lock at the first kickoff, **Fri Dec 18, 2026, 8:00 PM ET** (Indiana at BYU), enforced server-side.
-- Scoring per correct pick: First Round 1, Quarterfinals 2, Semifinals 4, Championship 8 (28 for a
+- Scoring per correct pick: First Round 2, Quarterfinals 3, Semifinals 5, Championship 8 (38 for a
   perfect bracket), plus +1 for each correct upset (the picked lower seed beat the better seed it
   played). Tiebreaker: title game total points.
 - Results sync from ESPN's public scoreboard while games are on; admins can also enter them by hand.

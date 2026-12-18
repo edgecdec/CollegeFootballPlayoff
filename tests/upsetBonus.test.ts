@@ -10,11 +10,11 @@ const results = (...rs: GameResult[]): Results => Object.fromEntries(rs.map((r) 
 describe("upset bonus (+1 for a correct pick of the worse seed)", () => {
   it("adds +1 to a correct upset", () => {
     const s = scorePicks({ "r1-8v9": 9 }, results(final("r1-8v9", 9)));
-    expect(s).toMatchObject({ score: 2, upsetBonus: 1, roundScores: [1, 0, 0, 0] });
+    expect(s).toMatchObject({ score: 3, upsetBonus: 1, roundScores: [2, 0, 0, 0] });
   });
 
   it("adds nothing for a correct favorite", () => {
-    expect(scorePicks({ "r1-8v9": 8 }, results(final("r1-8v9", 8)))).toMatchObject({ score: 1, upsetBonus: 0 });
+    expect(scorePicks({ "r1-8v9": 8 }, results(final("r1-8v9", 8)))).toMatchObject({ score: 2, upsetBonus: 0 });
   });
 
   it("gives a wrong upset pick nothing", () => {
@@ -32,31 +32,31 @@ describe("upset bonus (+1 for a correct pick of the worse seed)", () => {
     const s = scorePicks(picks, r);
     // Upsets: 12>5, 12>4, 9>8, 9>1, 12>9 (Orange), 3>2 (Sugar), 12>3 (title). The rest are favorites.
     expect(s.upsetBonus).toBe(7);
-    expect(s.score).toBe(28 + 7);
+    expect(s.score).toBe(38 + 7);
     expect(s.maxPossible).toBe(s.score);
   });
 
   it("is not an upset when the better seed number wins a later round", () => {
     const r = results(final("r1-8v9", 9), final("qf-peach", 1));
-    expect(scorePicks({ "r1-8v9": 9, "qf-peach": 1 }, r)).toMatchObject({ score: 1 + 1 + 2, upsetBonus: 1 });
+    expect(scorePicks({ "r1-8v9": 9, "qf-peach": 1 }, r)).toMatchObject({ score: 2 + 1 + 3, upsetBonus: 1 });
   });
 });
 
 describe("max possible with the upset bonus", () => {
   it("counts +1 for a pending pick that could still face a better seed", () => {
-    expect(scorePicks({ "r1-8v9": 9 }, {}).maxPossible).toBe(2);
-    expect(scorePicks({ "r1-5v12": 12, "qf-rose": 12 }, {}).maxPossible).toBe(1 + 1 + 2 + 1);
+    expect(scorePicks({ "r1-8v9": 9 }, {}).maxPossible).toBe(2 + 1);
+    expect(scorePicks({ "r1-5v12": 12, "qf-rose": 12 }, {}).maxPossible).toBe(2 + 1 + 3 + 1);
   });
 
   it("counts no bonus when every possible opponent is a worse seed", () => {
-    expect(scorePicks({ "r1-8v9": 8 }, {}).maxPossible).toBe(1);
-    expect(scorePicks({ "r1-8v9": 9, "qf-peach": 1 }, {}).maxPossible).toBe(1 + 1 + 2);
+    expect(scorePicks({ "r1-8v9": 8 }, {}).maxPossible).toBe(2);
+    expect(scorePicks({ "r1-8v9": 9, "qf-peach": 1 }, {}).maxPossible).toBe(2 + 1 + 3);
   });
 
   it("drops the bonus once the remaining opponent is known to be worse", () => {
-    // 12 beat 5, then 4 lost to... nobody yet; pick 4 in the Rose Bowl now faces 12: no bonus possible for 4.
-    expect(scorePicks({ "qf-rose": 4 }, results(final("r1-5v12", 12))).maxPossible).toBe(2);
+    // 12 beat 5, so a pick of 4 in the Rose Bowl faces 12: no bonus is possible for it.
+    expect(scorePicks({ "qf-rose": 4 }, results(final("r1-5v12", 12))).maxPossible).toBe(3);
     // Pick 12 in the Rose Bowl faces 4: bonus still possible.
-    expect(scorePicks({ "r1-5v12": 12, "qf-rose": 12 }, results(final("r1-5v12", 12))).maxPossible).toBe(2 + 2 + 1);
+    expect(scorePicks({ "r1-5v12": 12, "qf-rose": 12 }, results(final("r1-5v12", 12))).maxPossible).toBe(2 + 1 + 3 + 1);
   });
 });

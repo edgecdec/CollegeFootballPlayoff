@@ -17,17 +17,33 @@ FF_STATUS_FILE="/var/lib/fantasy-deploy/status.json"
 FF_WAIT_STEP_S=15
 FF_WAIT_MAX_S=900
 MIN_CHUNKS=5
+# Published for FantasyFootball deploys to check before they build (same shape as theirs).
+STATUS_DIR="/var/lib/cfp-deploy"
+STATUS_FILE="$STATUS_DIR/status.json"
 
 # Everything runs inside main() so bash has parsed the whole script before `git reset` rewrites
 # this file underneath it.
 main() {
 exec >> "$LOG_FILE" 2>&1
 log() { echo "[$(date '+%F %T')] $1"; }
-fail() { log "DEPLOY FAILED: $1 (live build untouched)"; rm -rf "$APP_DIR/$BUILD_DIR"; exit 1; }
+DEPLOY_STATE=""
+DEPLOY_STARTED=""
+write_status() {  # <running|deployed|failed>, written atomically
+  DEPLOY_STATE=$1
+  mkdir -p "$STATUS_DIR"
+  local tmp="$STATUS_FILE.tmp.$$"
+  printf '{"state":"%s","commit":"%s","started":"%s","updated":"%s"}\n' \
+    "$1" "$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null)" "$DEPLOY_STARTED" "$(date -u +%FT%TZ)" > "$tmp" \
+    && mv -f "$tmp" "$STATUS_FILE"
+}
+fail() { log "DEPLOY FAILED: $1 (live build untouched)"; rm -rf "$APP_DIR/$BUILD_DIR"; write_status failed; exit 1; }
 
 exec 200>"$LOCK_FILE"
 # A push during a deploy leaves a marker; the running deploy rebuilds from it before swapping.
 flock -n 200 || { touch "$PENDING_FILE"; log "Deploy in progress; queued this push"; exit 0; }
+# Any exit while still "running" (error, signal) is recorded as failed.
+trap '[ "$DEPLOY_STATE" = running ] && write_status failed' EXIT
+trap 'exit 143' TERM INT HUP
 cd "$APP_DIR" || fail "cannot cd to $APP_DIR"
 
 # Two Next builds at once don't fit in RAM, so wait out a FantasyFootball deploy.
@@ -60,6 +76,8 @@ run_contained() {  # <label> <command...>
 git_() { git -c gc.auto=0 -c maintenance.auto=false -c fetch.unpackLimit=1 "$@"; }
 
 log "Deploy starting"
+DEPLOY_STARTED=$(date -u +%FT%TZ)
+write_status running
 pass=0
 while :; do
   pass=$((pass + 1))
@@ -67,6 +85,7 @@ while :; do
   git_ fetch origin main || fail "git fetch"
   git_ reset --hard origin/main || fail "git reset"
   log "At $(git rev-parse --short HEAD)"
+  write_status running
 
   PKG_STAMP=node_modules/.deploy-package-json.md5
   WANT=$(md5sum package.json package-lock.json | md5sum | cut -d' ' -f1)
@@ -90,6 +109,8 @@ rm -rf .next.old
 [ -d .next ] && mv .next .next.old
 mv "$BUILD_DIR" .next
 log "Build $(cat .next/BUILD_ID) swapped in; restarting $PM2_NAME"
+# pm2 restart kills this script along with the app, so record success first.
+write_status deployed
 pm2 restart "$PM2_NAME"
 }
 main "$@"

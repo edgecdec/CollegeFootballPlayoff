@@ -4,7 +4,7 @@ export const TOURNAMENT_NAME = "2026-27 College Football Playoff";
 
 export const ROUND_NAMES = ["First Round", "Quarterfinals", "Semifinals", "Championship"] as const;
 export const ROUND_COUNT = ROUND_NAMES.length;
-export const DEFAULT_POINTS_PER_ROUND = [1, 2, 4, 8] as const;
+export const DEFAULT_POINTS_PER_ROUND = [2, 3, 5, 8] as const;
 
 export const TEAMS: Team[] = [
   { seed: 1, name: "Georgia", abbreviation: "UGA", mascot: "Bulldogs", espnId: "61", record: "12-1" },
