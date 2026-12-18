@@ -1,0 +1,80 @@
+#!/bin/bash
+# Deploys origin/main on the VPS. Launched by server.js after a verified GitHub push webhook.
+# Shared box: the build runs in its own capped cgroup (pattern copied from the FantasyFootball
+# deploy), into a scratch dir, and is swapped in only when it succeeds. Only the `cfp` pm2 app
+# is ever touched.
+set -u
+APP_DIR="/var/www/CollegeFootballPlayoff"
+LOG_FILE="/var/log/webhook_deploy_cfp.log"
+LOCK_FILE="/tmp/cfp-deploy.lock"
+PM2_NAME="cfp"
+BUILD_DIR=".next-build"
+BUILD_MEMORY_MAX=1400M
+BUILD_SWAP_MAX=1536M
+FF_STATUS_FILE="/var/lib/fantasy-deploy/status.json"
+FF_WAIT_STEP_S=15
+FF_WAIT_MAX_S=900
+MIN_CHUNKS=5
+
+exec >> "$LOG_FILE" 2>&1
+log() { echo "[$(date '+%F %T')] $1"; }
+fail() { log "DEPLOY FAILED: $1 (live build untouched)"; rm -rf "$APP_DIR/$BUILD_DIR"; exit 1; }
+
+exec 200>"$LOCK_FILE"
+flock -n 200 || { log "Deploy already in progress, skipping"; exit 0; }
+cd "$APP_DIR" || fail "cannot cd to $APP_DIR"
+
+# Two Next builds at once don't fit in RAM, so wait out a FantasyFootball deploy.
+ff_building() {
+  grep -q '"state":"running"' "$FF_STATUS_FILE" 2>/dev/null || pgrep -f "FantasyFootball.*deploy_webhook" >/dev/null
+}
+waited=0
+while ff_building; do
+  [ "$waited" -ge "$FF_WAIT_MAX_S" ] && fail "FantasyFootball deploy still running after ${FF_WAIT_MAX_S}s"
+  log "FantasyFootball deploy running; waiting"
+  sleep "$FF_WAIT_STEP_S"; waited=$((waited + FF_WAIT_STEP_S))
+done
+
+CONTAINED_WRAPPER='
+label=$0; shift
+echo 1000 > /proc/self/oom_score_adj
+cg=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)
+rc=0; "$@" || rc=$?
+echo "[$(date +%T)] $label: cgroup peak $(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 ))MB RAM + $(( $(cat "$cg/memory.swap.peak" 2>/dev/null || echo 0) / 1048576 ))MB swap, oom_kill=$(sed -n "s/^oom_kill //p" "$cg/memory.events" 2>/dev/null), exit $rc"
+exit $rc'
+run_contained() {  # <label> <command...>
+  local label=$1; shift
+  local unit="cfp-deploy-$label-$(date +%s)-$$" rc=0
+  systemd-run --scope --quiet --collect --unit="$unit" \
+    -p MemoryMax="$BUILD_MEMORY_MAX" -p MemorySwapMax="$BUILD_SWAP_MAX" -p OOMPolicy=continue \
+    /bin/bash -c "$CONTAINED_WRAPPER" "$label" "$@" || rc=$?
+  systemctl stop "$unit.scope" >/dev/null 2>&1 || true
+  return $rc
+}
+git_() { git -c gc.auto=0 -c maintenance.auto=false -c fetch.unpackLimit=1 "$@"; }
+
+log "Deploy starting"
+git_ fetch origin main || fail "git fetch"
+git_ reset --hard origin/main || fail "git reset"
+log "At $(git rev-parse --short HEAD)"
+
+PKG_STAMP=node_modules/.deploy-package-json.md5
+WANT=$(md5sum package.json package-lock.json | md5sum | cut -d' ' -f1)
+if [ "$WANT" != "$(cat "$PKG_STAMP" 2>/dev/null)" ]; then
+  log "Dependencies changed; npm ci"
+  run_contained install npm ci --no-audit --no-fund || fail "npm ci"
+  echo "$WANT" > "$PKG_STAMP"
+fi
+
+rm -rf "$BUILD_DIR"
+NEXT_DIST_DIR="$BUILD_DIR" NEXT_TELEMETRY_DISABLED=1 run_contained build npx next build || fail "next build"
+git_ checkout -- tsconfig.json 2>/dev/null || true
+[ -f "$BUILD_DIR/BUILD_ID" ] || fail "no BUILD_ID"
+CHUNKS=$(ls "$BUILD_DIR"/static/chunks/*.js 2>/dev/null | wc -l)
+[ "$CHUNKS" -ge "$MIN_CHUNKS" ] || fail "only $CHUNKS chunks"
+
+rm -rf .next.old
+[ -d .next ] && mv .next .next.old
+mv "$BUILD_DIR" .next
+log "Build $(cat .next/BUILD_ID) swapped in; restarting $PM2_NAME"
+pm2 restart "$PM2_NAME"
