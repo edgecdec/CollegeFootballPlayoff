@@ -27,6 +27,8 @@ npm run dev
 - `src/lib/bracketData.ts`: the field, the 11 games, kickoffs (UTC), ESPN event/team ids, points per round
 - `src/lib/bracketEngine.ts`: resolve matchups from picks, apply a pick and drop invalid later picks, sanitize
 - `src/lib/scoring.ts`: score, eliminated teams, max possible, title-game total
+- `src/lib/upsets.ts`: +1 upset bonus (correct pick whose seed number is higher than the opponent it
+  actually beat). Max possible adds it for a live pending pick if any better seed can still be its opponent
 - `src/lib/lock.ts`: lock = earliest kickoff; `LOCK_TIME_OVERRIDE` env for local testing only
 - `src/lib/espnSync.ts` + `espnParse.ts`: lazy ESPN sync (at most once a minute, only while a game has
   kicked off without a final result). Results entered in /admin are `source=admin` and never overwritten

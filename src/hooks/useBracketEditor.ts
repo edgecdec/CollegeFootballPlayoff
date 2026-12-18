@@ -28,48 +28,63 @@ export function useBracketEditor(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     fetch("/api/picks", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d: { prediction?: Prediction }) => {
+      .then(async (r) => {
+        if (!r.ok) throw new Error("load failed");
+        return (await r.json()) as { prediction?: Prediction };
+      })
+      .then((d) => {
         setPicks(sanitizePicks(d.prediction?.picks));
         setTiebreaker(d.prediction?.tiebreaker != null ? String(d.prediction.tiebreaker) : "");
         setLoaded(true);
       })
-      .catch(() => setError("Couldn't load your bracket"));
+      .catch(() => setError("Couldn't load your bracket. Refresh to try again."));
   }, [enabled]);
 
-  const save = useCallback(async (nextPicks: Picks, nextTiebreaker: string) => {
+  const inFlight = useRef(false);
+  const dirty = useRef(false);
+
+  /** One PUT at a time, always with the newest bracket, so an older save can't land last. */
+  const save = useCallback(async () => {
+    if (inFlight.current) { dirty.current = true; return; }
+    inFlight.current = true;
     setSaveState("saving");
     setError("");
     try {
-      const res = await fetch("/api/picks", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ picks: nextPicks, tiebreaker: nextTiebreaker === "" ? null : Number(nextTiebreaker) }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Save failed");
+      do {
+        dirty.current = false;
+        const { picks: p, tiebreaker: t } = latest.current;
+        const res = await fetch("/api/picks", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ picks: p, tiebreaker: t === "" ? null : Number(t) }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Save failed");
+      } while (dirty.current);
       setSaveState("saved");
     } catch (e: unknown) {
       setSaveState("error");
       setError(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      inFlight.current = false;
     }
   }, []);
 
   const pick = useCallback((gameId: string, seed: Seed) => {
     const next = applyPick(latest.current.picks, gameId, seed);
     if (next === latest.current.picks) return;
+    latest.current = { ...latest.current, picks: next };
     setPicks(next);
-    save(next, latest.current.tiebreaker);
+    save();
   }, [save]);
 
   const replaceAll = useCallback((next: Picks) => {
+    latest.current = { ...latest.current, picks: next };
     setPicks(next);
-    save(next, latest.current.tiebreaker);
+    save();
   }, [save]);
 
-  const commitTiebreaker = useCallback(() => {
-    save(latest.current.picks, latest.current.tiebreaker);
-  }, [save]);
+  const commitTiebreaker = useCallback(() => { save(); }, [save]);
 
   return { picks, tiebreaker, setTiebreaker, loaded, saveState, error, pick, replaceAll, commitTiebreaker };
 }

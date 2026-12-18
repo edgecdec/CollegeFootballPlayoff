@@ -4,14 +4,16 @@ const { spawn } = require("child_process");
 const path = require("path");
 const next = require("next");
 
+// Secrets (JWT_SECRET, WEBHOOK_SECRET, ADMIN_USERNAMES) and NODE_ENV live in an untracked .env
+// next to this file. Load it before deciding dev vs production.
+require("@next/env").loadEnvConfig(__dirname, false);
 const dev = process.env.NODE_ENV !== "production";
-// Secrets (JWT_SECRET, WEBHOOK_SECRET, ADMIN_USERNAMES) live in an untracked .env next to this file.
-require("@next/env").loadEnvConfig(__dirname, dev);
 const port = Number(process.env.PORT || 3014);
 // Loopback by default: nginx terminates TLS and proxies here.
 const host = process.env.HOST || "127.0.0.1";
 const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
 const DEPLOY_SCRIPT = path.join(__dirname, "deploy_webhook.sh");
+const DEPLOY_REF = "refs/heads/main";
 
 const app = next({ dev, hostname: host, port });
 const handle = app.getRequestHandler();
@@ -36,7 +38,9 @@ function handleWebhook(req, res) {
     if (!process.env.WEBHOOK_SECRET) { res.statusCode = 500; res.end("Server misconfigured"); return; }
     if (!signature || !signatureMatches(Buffer.concat(chunks), signature)) { res.statusCode = 403; res.end("Forbidden"); return; }
     const event = req.headers["x-github-event"];
-    if (event !== "push") { res.statusCode = 200; res.end("Ignored"); return; }
+    let ref = "";
+    try { ref = JSON.parse(Buffer.concat(chunks).toString("utf8")).ref || ""; } catch { /* not JSON */ }
+    if (event !== "push" || ref !== DEPLOY_REF) { res.statusCode = 200; res.end("Ignored"); return; }
     console.log("Webhook verified. Deploying...");
     res.statusCode = 202;
     res.end("Deploying");

@@ -19,7 +19,7 @@ function results(...rs: GameResult[]): Results {
 
 describe("scorePicks", () => {
   it("is 0 with a full max before any games", () => {
-    expect(scorePicks(CHALK, {})).toEqual({ score: 0, maxPossible: MAX_TOTAL, correct: 0, roundScores: [0, 0, 0, 0] });
+    expect(scorePicks(CHALK, {})).toEqual({ score: 0, maxPossible: MAX_TOTAL, correct: 0, roundScores: [0, 0, 0, 0], upsetBonus: 0 });
   });
 
   it("weights rounds 1/2/4/8", () => {
@@ -41,6 +41,7 @@ describe("max possible", () => {
     const picks: Picks = { ...CHALK, "qf-peach": 8, "sf-orange": 8, final: 8, "r1-8v9": 8 };
     const s = scorePicks(picks, r);
     expect(s.score).toBe(0);
+    // 8 is out; the 1/2/4/8 picks of seed 8 are gone (no bonus was possible for them: 8 > 1 only at the Peach Bowl, but it's eliminated)
     expect(s.maxPossible).toBe(MAX_TOTAL - 1 - 2 - 4 - 8);
   });
 

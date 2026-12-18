@@ -10,7 +10,7 @@ const member = (username: string, picks: Record<string, number>, tiebreaker: num
   ({ username, picks, tiebreaker });
 
 describe("rankPredictions", () => {
-  it("sorts by points and shares rank on ties", () => {
+  it("sorts by points (9-over-8 is an upset: 1 + 1 bonus) and shares rank on ties", () => {
     const results: Results = { "r1-8v9": final("r1-8v9", 9) };
     const ranked = rankPredictions([
       member("user-c", { "r1-8v9": 8 }),
@@ -18,7 +18,7 @@ describe("rankPredictions", () => {
       member("user-b", { "r1-8v9": 9 }),
     ], results);
     expect(ranked.map((e) => [e.username, e.rank, e.score])).toEqual([
-      ["user-a", 1, 1], ["user-b", 1, 1], ["user-c", 3, 0],
+      ["user-a", 1, 2], ["user-b", 1, 2], ["user-c", 3, 0],
     ]);
   });
 

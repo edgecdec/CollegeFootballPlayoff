@@ -74,6 +74,7 @@ export interface LeaderboardEntry {
   champion: Seed | null;
   tiebreaker: number | null;
   roundScores: number[];
+  upsetBonus: number;
 }
 
 export interface Pool {

@@ -1,6 +1,6 @@
 import { v4 as uuid } from "uuid";
 import { getDb, EVERYONE_POOL_ID } from "@/lib/db";
-import { getTokenUser } from "@/lib/auth";
+import { getTokenUser, getTokenUserFromValue } from "@/lib/auth";
 import type { User } from "@/types";
 
 interface UserRow {
@@ -52,7 +52,15 @@ export function createUser(username: string, passwordHash: string): UserRow {
 
 /** Resolves the signed-in user from the cookie and re-reads them, so deleted users lose access. */
 export function getSessionUser(request: Request): User | null {
-  const token = getTokenUser(request);
+  return userFromToken(getTokenUser(request));
+}
+
+/** Same as getSessionUser, for server components that read the cookie via next/headers. */
+export function getSessionUserFromCookie(tokenValue: string | undefined): User | null {
+  return userFromToken(tokenValue ? getTokenUserFromValue(tokenValue) : null);
+}
+
+function userFromToken(token: { userId: string } | null): User | null {
   if (!token) return null;
   const row = findUserById(token.userId);
   return row ? toUser(row) : null;

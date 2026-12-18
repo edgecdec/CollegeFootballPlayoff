@@ -43,7 +43,9 @@ function LeaderboardInner() {
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ justifyContent: "space-between", mb: 2 }}>
         <div>
           <Typography variant="h4">Leaderboard</Typography>
-          <Typography variant="body2" color="text.secondary">Points per correct pick: {SCORING_TEXT}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Points per correct pick: {SCORING_TEXT}. +1 bonus for each correct upset (lower seed beats higher seed).
+          </Typography>
         </div>
         <TextField select size="small" label="Pool" value={poolId} sx={{ minWidth: 220 }}
           onChange={(e) => router.push(`/leaderboard?pool=${encodeURIComponent(e.target.value)}`)}>

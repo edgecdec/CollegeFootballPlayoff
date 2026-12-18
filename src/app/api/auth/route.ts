@@ -5,10 +5,14 @@ import { jsonError, readJson, asString } from "@/lib/api";
 import { allowRequest, clientIp } from "@/lib/rateLimit";
 import type { User } from "@/types";
 
+// Compared against when the username doesn't exist, so a miss costs the same bcrypt time as a hit.
+const DUMMY_HASH = hashPassword("timing-equalizer");
+
 const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,24}$/;
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_PASSWORD_LENGTH = 128;
 const LOGIN_LIMIT = 10;
+const LOGIN_IP_LIMIT = 50;
 const REGISTER_LIMIT = 10;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const REGISTER_WINDOW_MS = 60 * 60 * 1000;
@@ -42,11 +46,12 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === "login") {
-    if (!allowRequest(`login:${ip}:${username.toLowerCase()}`, LOGIN_LIMIT, LOGIN_WINDOW_MS)) {
-      return jsonError("Too many attempts. Try again in a few minutes.", 429);
-    }
+    const perAccount = allowRequest(`login:${ip}:${username.toLowerCase()}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
+    const perIp = allowRequest(`login-ip:${ip}`, LOGIN_IP_LIMIT, LOGIN_WINDOW_MS);
+    if (!perAccount || !perIp) return jsonError("Too many attempts. Try again in a few minutes.", 429);
     const row = findUserByName(username);
-    if (!row || !verifyPassword(password, row.password_hash)) return jsonError("Invalid username or password", 401);
+    const ok = verifyPassword(password, row?.password_hash ?? DUMMY_HASH);
+    if (!row || !ok) return jsonError("Invalid username or password", 401);
     return signedIn(toUser(row));
   }
 

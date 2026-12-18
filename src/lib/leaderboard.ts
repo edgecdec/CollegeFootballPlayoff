@@ -45,6 +45,7 @@ export function rankPredictions(
         champion: getChampion(m.picks),
         tiebreaker: m.tiebreaker,
         roundScores: s.roundScores,
+        upsetBonus: s.upsetBonus,
       },
       distance: tiebreakDistance(m.tiebreaker, actualTotal),
     };

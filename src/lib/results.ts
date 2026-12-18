@@ -1,4 +1,6 @@
 import { getDb } from "@/lib/db";
+import { GAMES } from "@/lib/bracketData";
+import { getGameTeams } from "@/lib/bracketEngine";
 import type { GameResult, GameStatus, Results, ResultSource } from "@/types";
 
 interface ResultRow {
@@ -42,4 +44,25 @@ export function saveResult(r: Omit<GameResult, "updatedAt">): void {
 
 export function deleteResult(gameId: string): void {
   getDb().prepare("DELETE FROM game_results WHERE game_id = ?").run(gameId);
+}
+
+/**
+ * After an admin edit, drop later results whose winner can no longer be in that game
+ * (e.g. a first-round winner was changed after the quarterfinal was recorded).
+ */
+export function pruneInconsistentResults(): string[] {
+  const results = loadResults();
+  const winners: Record<string, number> = {};
+  const removed: string[] = [];
+  for (const game of [...GAMES].sort((a, b) => a.round - b.round)) {
+    const r = results[game.id];
+    if (!r || r.status !== "final" || r.winnerSeed == null) continue;
+    if (getGameTeams(game.id, winners).includes(r.winnerSeed)) {
+      winners[game.id] = r.winnerSeed;
+    } else {
+      deleteResult(game.id);
+      removed.push(game.id);
+    }
+  }
+  return removed;
 }

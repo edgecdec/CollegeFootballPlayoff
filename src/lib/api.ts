@@ -27,10 +27,10 @@ export function requireUser(req: Request): AuthResult {
   return user ? { user } : { error: jsonError("Not signed in", 401) };
 }
 
+/** Non-admins get the same 404 as a route that doesn't exist. */
 export function requireAdmin(req: Request): AuthResult {
-  const result = requireUser(req);
-  if (result.error) return result;
-  return result.user.is_admin ? result : { error: jsonError("Admins only", 403) };
+  const user = getSessionUser(req);
+  return user?.is_admin ? { user } : { error: jsonError("Not found", 404) };
 }
 
 export function asString(value: unknown): string {

@@ -49,7 +49,7 @@ export default function BracketPage() {
       ) : (
         <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: "center", flexWrap: "wrap" }}>
           <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
-            Click a team to advance it. Changes save automatically.
+            Click a team to advance it. Changes save automatically. +1 for each correct upset.
           </Typography>
           <Button size="small" variant="outlined" onClick={() => editor.replaceAll(chalkPicks())}>Fill with higher seeds</Button>
           <Button size="small" color="error" onClick={() => editor.replaceAll({})} disabled={picked === 0}>Clear</Button>

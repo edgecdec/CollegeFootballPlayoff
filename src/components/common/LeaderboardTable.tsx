@@ -25,6 +25,7 @@ export default function LeaderboardTable({ entries, locked, currentUser }: Props
             {ROUND_NAMES.map((r) => (
               <TableCell key={r} align="right" sx={{ display: { xs: "none", md: "table-cell" } }}>{r}</TableCell>
             ))}
+            <TableCell align="right" sx={{ display: { xs: "none", md: "table-cell" } }}>Upsets</TableCell>
             <TableCell>{locked ? "Champion" : "Picks"}</TableCell>
             <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>Tiebreaker</TableCell>
           </TableRow>
@@ -44,6 +45,9 @@ export default function LeaderboardTable({ entries, locked, currentUser }: Props
                 {e.roundScores.map((s, i) => (
                   <TableCell key={i} align="right" sx={{ display: { xs: "none", md: "table-cell" } }}>{s}</TableCell>
                 ))}
+                <TableCell align="right" sx={{ display: { xs: "none", md: "table-cell" } }}>
+                  {e.upsetBonus ? `+${e.upsetBonus}` : 0}
+                </TableCell>
                 <TableCell>
                   {locked && champ ? (
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError, readJson, requireAdmin, asString } from "@/lib/api";
-import { GAME_BY_ID } from "@/lib/bracketData";
+import { GAME_BY_ID, FINAL_GAME_ID } from "@/lib/bracketData";
+import { isLocked } from "@/lib/lock";
 import { getGameTeams } from "@/lib/bracketEngine";
-import { loadResults, saveResult, deleteResult } from "@/lib/results";
+import { loadResults, saveResult, deleteResult, pruneInconsistentResults } from "@/lib/results";
 import { finalWinners } from "@/lib/scoring";
 import { syncFromEspn, getLastSyncTime } from "@/lib/espnSync";
 import { getDb } from "@/lib/db";
@@ -48,18 +49,22 @@ export async function POST(req: NextRequest) {
 
   if (action === "clear_result") {
     deleteResult(gameId);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, removed: pruneInconsistentResults() });
   }
 
   if (action === "set_result") {
+    if (!isLocked()) return jsonError("Results can only be entered after picks lock", 400);
     const teams = getGameTeams(gameId, finalWinners(loadResults()));
     const winnerSeed = Number(body.winnerSeed);
     if (!teams.includes(winnerSeed)) return jsonError("Winner must be one of the two teams in this game", 400);
     const scoreA = parseScore(body.scoreA);
     const scoreB = parseScore(body.scoreB);
     if (scoreA === undefined || scoreB === undefined) return jsonError(`Scores must be 0-${MAX_SCORE}`, 400);
+    if (gameId === FINAL_GAME_ID && (scoreA === null || scoreB === null)) {
+      return jsonError("Enter both scores for the title game; they decide the tiebreaker", 400);
+    }
     saveResult({ gameId, status: "final", winnerSeed, scoreA, scoreB, detail: "Final", source: "admin" });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, removed: pruneInconsistentResults() });
   }
 
   return jsonError("Invalid action", 400);

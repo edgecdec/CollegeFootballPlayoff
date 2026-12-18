@@ -7,6 +7,8 @@ set -u
 APP_DIR="/var/www/CollegeFootballPlayoff"
 LOG_FILE="/var/log/webhook_deploy_cfp.log"
 LOCK_FILE="/tmp/cfp-deploy.lock"
+PENDING_FILE="/tmp/cfp-deploy.pending"
+MAX_BUILD_PASSES=3
 PM2_NAME="cfp"
 BUILD_DIR=".next-build"
 BUILD_MEMORY_MAX=1400M
@@ -24,7 +26,8 @@ log() { echo "[$(date '+%F %T')] $1"; }
 fail() { log "DEPLOY FAILED: $1 (live build untouched)"; rm -rf "$APP_DIR/$BUILD_DIR"; exit 1; }
 
 exec 200>"$LOCK_FILE"
-flock -n 200 || { log "Deploy already in progress, skipping"; exit 0; }
+# A push during a deploy leaves a marker; the running deploy rebuilds from it before swapping.
+flock -n 200 || { touch "$PENDING_FILE"; log "Deploy in progress; queued this push"; exit 0; }
 cd "$APP_DIR" || fail "cannot cd to $APP_DIR"
 
 # Two Next builds at once don't fit in RAM, so wait out a FantasyFootball deploy.
@@ -57,24 +60,31 @@ run_contained() {  # <label> <command...>
 git_() { git -c gc.auto=0 -c maintenance.auto=false -c fetch.unpackLimit=1 "$@"; }
 
 log "Deploy starting"
-git_ fetch origin main || fail "git fetch"
-git_ reset --hard origin/main || fail "git reset"
-log "At $(git rev-parse --short HEAD)"
+pass=0
+while :; do
+  pass=$((pass + 1))
+  rm -f "$PENDING_FILE"
+  git_ fetch origin main || fail "git fetch"
+  git_ reset --hard origin/main || fail "git reset"
+  log "At $(git rev-parse --short HEAD)"
 
-PKG_STAMP=node_modules/.deploy-package-json.md5
-WANT=$(md5sum package.json package-lock.json | md5sum | cut -d' ' -f1)
-if [ "$WANT" != "$(cat "$PKG_STAMP" 2>/dev/null)" ]; then
-  log "Dependencies changed; npm ci"
-  run_contained install npm ci --no-audit --no-fund || fail "npm ci"
-  echo "$WANT" > "$PKG_STAMP"
-fi
+  PKG_STAMP=node_modules/.deploy-package-json.md5
+  WANT=$(md5sum package.json package-lock.json | md5sum | cut -d' ' -f1)
+  if [ "$WANT" != "$(cat "$PKG_STAMP" 2>/dev/null)" ]; then
+    log "Dependencies changed; npm ci (the running app keeps its loaded modules until restart)"
+    run_contained install npm ci --no-audit --no-fund || fail "npm ci left node_modules incomplete; fix before the next pm2 restart"
+    echo "$WANT" > "$PKG_STAMP"
+  fi
 
-rm -rf "$BUILD_DIR"
-NEXT_DIST_DIR="$BUILD_DIR" NEXT_TELEMETRY_DISABLED=1 run_contained build npx next build || fail "next build"
-git_ checkout -- tsconfig.json next-env.d.ts 2>/dev/null || true
-[ -f "$BUILD_DIR/BUILD_ID" ] || fail "no BUILD_ID"
-CHUNKS=$(ls "$BUILD_DIR"/static/chunks/*.js 2>/dev/null | wc -l)
-[ "$CHUNKS" -ge "$MIN_CHUNKS" ] || fail "only $CHUNKS chunks"
+  rm -rf "$BUILD_DIR"
+  NEXT_DIST_DIR="$BUILD_DIR" NEXT_TELEMETRY_DISABLED=1 run_contained build npx next build || fail "next build"
+  git_ checkout -- tsconfig.json next-env.d.ts 2>/dev/null || true
+  [ -f "$BUILD_DIR/BUILD_ID" ] || fail "no BUILD_ID"
+  CHUNKS=$(ls "$BUILD_DIR"/static/chunks/*.js 2>/dev/null | wc -l)
+  [ "$CHUNKS" -ge "$MIN_CHUNKS" ] || fail "only $CHUNKS chunks"
+  [ -f "$PENDING_FILE" ] && [ "$pass" -lt "$MAX_BUILD_PASSES" ] || break
+  log "A newer push arrived during the build; rebuilding before the swap"
+done
 
 rm -rf .next.old
 [ -d .next ] && mv .next .next.old

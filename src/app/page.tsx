@@ -14,6 +14,7 @@ const RULES = [
   "12 teams: seeds 1-4 get first-round byes; 5-8 host 9-12 on campus.",
   "Pick every game from the first round to the national championship.",
   `Points per correct pick: ${ROUND_NAMES.map((r, i) => `${r} ${DEFAULT_POINTS_PER_ROUND[i]}`).join(", ")}.`,
+  "+1 bonus for each correct upset: you picked the lower seed (higher number) and it beat the team it played.",
   "Tiebreaker: total points scored in the title game.",
   "Picks lock at the first kickoff. Other brackets are revealed then.",
 ];

@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { parse } from "cookie";
 import type { AuthUser } from "@/types";
 
-const TOKEN_NAME = "token";
+export const TOKEN_NAME = "token";
 const SALT_ROUNDS = 10;
 const TOKEN_EXPIRY = "30d";
 const MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -39,6 +39,10 @@ function verifyToken(token: string): AuthUser | null {
   } catch {
     return null;
   }
+}
+
+export function getTokenUserFromValue(token: string): AuthUser | null {
+  return verifyToken(token);
 }
 
 export function getTokenUser(request: Request): AuthUser | null {
