@@ -4,8 +4,9 @@ import { loadResults, saveResult } from "@/lib/results";
 import { finalWinners } from "@/lib/scoring";
 import { parseEspnEvent, type EspnEvent } from "@/lib/espnParse";
 
-const SCOREBOARD_URL =
-  "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?seasontype=3&week=1&groups=80&limit=300";
+const SCOREBOARD_BASE = "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard";
+const POSTSEASON_QUERY = "seasontype=3&week=1&groups=80&limit=300";
+const ESPN_DATE_ZONE = "America/New_York";
 const SYNC_INTERVAL_MS = 60_000;
 const FETCH_TIMEOUT_MS = 5_000;
 const LAST_ATTEMPT_KEY = "espn_last_attempt";
@@ -17,17 +18,36 @@ export interface SyncReport {
   updated: string[];
 }
 
-async function fetchEvents(): Promise<EspnEvent[]> {
-  const res = await fetch(SCOREBOARD_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), cache: "no-store" });
+async function fetchEvents(query: string): Promise<EspnEvent[]> {
+  const res = await fetch(`${SCOREBOARD_BASE}?${query}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), cache: "no-store" });
   if (!res.ok) throw new Error(`ESPN scoreboard returned ${res.status}`);
   const data = (await res.json()) as { events?: EspnEvent[] };
   return data.events ?? [];
 }
 
+/** ESPN's `dates` filter uses the US Eastern calendar day. */
+function espnDate(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: ESPN_DATE_ZONE, year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date(iso));
+  return parts.replaceAll("-", "");
+}
+
+/** The postseason list normally has every playoff game; fall back to per-day lookups for any it misses. */
+async function fetchPlayoffEvents(): Promise<Map<string, EspnEvent>> {
+  const byId = new Map((await fetchEvents(POSTSEASON_QUERY)).map((e) => [e.id, e]));
+  const now = Date.now();
+  const missingDays = new Set(GAMES
+    .filter((g) => Date.parse(g.kickoff) <= now && !byId.has(g.espnEventId))
+    .map((g) => espnDate(g.kickoff)));
+  for (const day of missingDays) {
+    for (const e of await fetchEvents(`dates=${day}&limit=300`)) byId.set(e.id, e);
+  }
+  return byId;
+}
+
 export async function syncFromEspn(): Promise<SyncReport> {
   setMeta(LAST_ATTEMPT_KEY, new Date().toISOString());
-  const events = await fetchEvents();
-  const byId = new Map(events.map((e) => [e.id, e]));
+  const byId = await fetchPlayoffEvents();
   const results = loadResults();
   const winners = finalWinners(results);
   const updated: string[] = [];
@@ -43,7 +63,7 @@ export async function syncFromEspn(): Promise<SyncReport> {
     if (parsed.winnerSeed != null) winners[game.id] = parsed.winnerSeed;
   }
   setMeta(LAST_SUCCESS_KEY, new Date().toISOString());
-  return { eventsSeen: events.length, updated };
+  return { eventsSeen: byId.size, updated };
 }
 
 function hasGameAwaitingResult(now: number): boolean {
