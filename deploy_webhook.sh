@@ -36,7 +36,7 @@ while ff_building; do
 done
 
 CONTAINED_WRAPPER='
-label=$0; shift
+label=$0
 echo 1000 > /proc/self/oom_score_adj
 cg=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)
 rc=0; "$@" || rc=$?
